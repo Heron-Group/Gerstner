@@ -1,0 +1,345 @@
+.panelHeader {
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: none;
+}
+.panelHeader h2 {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+.panelSub {
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.builder,
+.card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.builderBody,
+.cardBody {
+  flex: 1;
+  overflow: auto;
+}
+.block {
+  padding: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+.block:last-child {
+  border-bottom: none;
+}
+.blockTitle {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.blockHint {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.blockHeadRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+}
+.count {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Palette */
+.palette {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.moveCard {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg-panel);
+}
+.moveCard:hover {
+  border-color: var(--border-strong);
+}
+.moveHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.moveTitle {
+  font-weight: 600;
+}
+.moveDesc {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+}
+
+/* Chain */
+.chain {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  min-height: 48px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--bg-subtle);
+  transition: border-color var(--t-fast), background var(--t-fast);
+}
+.dropEnd {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+.chainEmpty {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+  padding: 6px;
+  text-align: center;
+}
+.chainChip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  cursor: grab;
+  animation: chipIn 180ms ease;
+  position: relative;
+}
+.chainChip:focus-visible {
+  box-shadow: var(--focus);
+  border-radius: var(--r-md);
+}
+.dropBefore::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -3px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+}
+@keyframes chipIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.grip {
+  color: var(--text-3);
+  flex: none;
+}
+.chainNum {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.chainLabel {
+  flex: 1;
+  font-weight: 500;
+}
+.chainX {
+  border: none;
+  background: none;
+  color: var(--text-3);
+  padding: 3px;
+  border-radius: var(--r-sm);
+  display: flex;
+}
+.chainX:hover {
+  color: var(--danger);
+  background: var(--danger-weak);
+}
+
+/* Choices */
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.choiceTitle {
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.locked {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 500;
+}
+.locked span {
+  font-weight: 400;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+/* Canvas */
+.canvas {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.stage {
+  flex: 1;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--sp-5) var(--sp-5) var(--sp-3);
+  gap: var(--sp-3);
+  min-width: 0;
+}
+.description {
+  font-size: var(--fs-md);
+  color: var(--text);
+  text-align: center;
+  max-width: 640px;
+  background: var(--bg-panel);
+  padding: 6px 14px;
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-1);
+}
+.groupRow {
+  flex: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-content: center;
+  justify-content: center;
+  overflow: auto;
+  width: 100%;
+}
+.groupItem {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--border);
+  background: var(--bg-panel);
+}
+.groupCtl {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 220px;
+}
+.codeCtl {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.codeForm {
+  display: flex;
+  gap: 4px;
+}
+.codeForm input {
+  width: 170px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+}
+.codeForm input:focus-visible {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.codeErr {
+  color: var(--danger);
+  font-size: var(--fs-xs);
+}
+.history {
+  flex: none;
+  padding: var(--sp-3) var(--sp-4) var(--sp-4);
+  background: var(--bg-panel);
+  border-top: 1px solid var(--border);
+}
+.history h3 {
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  margin-bottom: var(--sp-2);
+}
+.historyEmpty {
+  font-size: var(--fs-sm);
+  color: var(--text-3);
+}
+.historyStrip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+.historyItem {
+  flex: none;
+  border: 1px solid transparent;
+  background: var(--bg-subtle);
+  border-radius: var(--r-sm);
+  padding: 4px;
+  display: flex;
+}
+.historyItem:hover {
+  border-color: var(--border-strong);
+}
+.historyOn {
+  border-color: var(--accent);
+}
+
+/* Programme card */
+.progName {
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+.intro {
+  font-size: var(--fs-md);
+  color: var(--text);
+  line-height: 1.5;
+}
+.fixedList {
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.6;
+}

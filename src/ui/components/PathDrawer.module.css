@@ -1,0 +1,84 @@
+.lead {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  margin-bottom: var(--sp-4);
+}
+.board {
+  position: relative;
+  width: max-content;
+  margin: 0 auto;
+}
+.grid {
+  display: grid;
+}
+.cell {
+  border: 1px solid #fff;
+  background: var(--bg-hover);
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--t-fast);
+}
+.cell:hover:not(.used) {
+  background: var(--accent-weak);
+}
+.used {
+  cursor: default;
+}
+.num {
+  background: rgba(20, 20, 20, 0.8);
+  color: #fff;
+  border-radius: 999px;
+  min-width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 20px;
+  padding: 0 4px;
+  position: relative;
+  z-index: 2;
+}
+.overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+.status {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  text-align: center;
+}
+.ok {
+  color: var(--ok);
+  font-weight: 500;
+}
+.tools {
+  margin-top: var(--sp-3);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+.name {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+}
+.name input {
+  width: 130px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+}
+.err {
+  color: var(--danger);
+  font-size: var(--fs-sm);
+  margin-top: var(--sp-2);
+  text-align: right;
+}
