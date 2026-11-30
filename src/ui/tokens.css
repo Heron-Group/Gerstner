@@ -22,23 +22,23 @@
   --r-lg: 10px;
   --r-pill: 999px;
 
-  --bg-app: #f5f5f5;
-  --bg-canvas: #ececec;
-  --bg-panel: #ffffff;
-  --bg-subtle: #f7f7f7;
-  --bg-hover: #f0f0f0;
-  --bg-active: #e8e8e8;
-  --border: #e6e6e6;
-  --border-strong: #d4d4d4;
+  --bg-app: var(--c-canvas);
+  --bg-canvas: var(--c-canvas);
+  --bg-panel: var(--c-panel);
+  --bg-subtle: var(--c-hover);
+  --bg-hover: var(--c-hover);
+  --bg-active: var(--c-active);
+  --border: var(--c-border);
+  --border-strong: var(--c-active);
 
-  --text: #1e1e1e;
-  --text-2: #5e5e5e;
-  --text-3: #8f8f8f;
+  --text: var(--c-text);
+  --text-2: var(--c-muted);
+  --text-3: var(--c-faint);
   --text-on-accent: #ffffff;
 
-  --accent: #0d99ff;
-  --accent-strong: #007be5;
-  --accent-weak: #e5f4ff;
+  --accent: var(--c-accent);
+  --accent-strong: var(--c-accent);
+  --accent-weak: var(--c-accent-soft);
   --danger: #e03e3e;
   --danger-weak: #fdecec;
   --warning: #b86e00;
@@ -59,7 +59,6 @@
   --t-fast: 120ms;
   --t-colour: 400ms;
 
-  color-scheme: light;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -85,7 +84,6 @@
 html,
 body,
 #root {
-  height: 100%;
   margin: 0;
 }
 
