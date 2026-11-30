@@ -5,7 +5,9 @@ A visual tool for designing *programmes* in the sense of Karl Gerstner's *Design
 - **Designer** decides *what*: pieces, series, field, labels and which moves are allowed. Each condition is **Fixed** or **Open**.
 - **Innovator** decides *how*: which allowed moves to use, and in which order (a **recipe**). The same programme and recipe always give the same **outcome**.
 
-Everything runs in the browser. There is no backend. Work autosaves to `localStorage`, and programmes import and export as `.json` files.
+Everything runs in the browser. There is no backend. Work autosaves to `localStorage`, programmes import and export as `.json` files, and published versions and drafts are kept in a Library in the same browser.
+
+The interface follows the IEC Lab (Heron-Group/Research): dark by default with a light theme, a 48px toolbar, a 260px left panel, a dotted pan/zoom canvas with a status bar, and a 300px inspector. Press `?` in the app for the keyboard shortcuts.
 
 ## Running it
 
@@ -33,16 +35,23 @@ src/engine/      Pure, framework-free TypeScript. The UI only calls this.
   programme.ts     import parsing, field-size changes
   templates.ts     Carro 64 and Blank
   engine.test.ts
+src/index.css      theme tokens (copied from the IEC Lab) and Tailwind v4
 src/ui/
-  designer/        Conditions checklist, Inspector panels, Moves panel, canvas and coverage sheet
-  innovator/       Recipe builder, outcome canvas, programme card
-  components/      Frame, series strip and ring, OKLCH picker, move animations, path drawer
-  tokens.css       design tokens (type, spacing, radii, colours)
+  primitives.tsx   Tabs, IconButton, Toggle, SectionHeader, EmptyState, Badge (from the IEC Lab)
+  fields.tsx       NumberField with scrub label, TextField, FieldRow, Segmented (from the IEC Lab)
+  icons.tsx        16px line icons
+  uiStore.ts       UI state (zustand): role, selection, views, overlays, theme
+  store.ts         the programme and its undo history
+  library.ts       published versions and drafts
+  designer/        Conditions and Library lists, inspector (Design / Learn), canvas views, path drawing
+  innovator/       Recipe and History, outcome canvas, programme card (Programme / Learn)
+  components/      Frame, pan/zoom canvas, series strip and ring, OKLCH popover, move animations
 ```
 
 ## Notes
 
-- The IEC lab's stack couldn't be checked, so this uses the brief's fallback: Vite, React, TypeScript and CSS modules.
+- Stack: Vite, React, TypeScript, Tailwind CSS v4 and zustand, matching the IEC Lab.
 - `element.shape` and `variable` stay in the data model, locked to `'square'` and `'colour'`, so more shapes and properties can be added later.
-- Recipe counts ignore chance seeds, as the brief specifies. Counts below a billion are shown exactly, and larger ones as "about 10ⁿ".
+- Recipe counts ignore chance seeds. The status bar shows counts exactly up to a million, then as 10^x.
+- Tightness compares the recipes the toolbox reaches with the recipes a fully open toolbox would reach (every move, parameter and option), on a log scale.
 - Zigzag centres and swap pairs are stored 0-based and shown 1-based in the UI.

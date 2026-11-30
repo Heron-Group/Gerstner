@@ -77,6 +77,8 @@
   --color-accent: var(--c-accent);
   --color-accent-soft: var(--c-accent-soft);
   --color-on-accent: var(--c-on-accent);
+  /* The lab's error red; warnings use it too. */
+  --color-error: #f24822;
   --color-parent-a: var(--parent-a);
   --color-parent-b: var(--parent-b);
 

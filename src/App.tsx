@@ -5,28 +5,39 @@ import {
   encodeRecipe,
   hasErrors,
   normaliseRecipe,
+  randomRecipes,
   render,
+  TEMPLATES,
   validate,
-  type PanelId,
   type Programme,
   type Recipe,
 } from './engine';
-import { ConditionsPanel } from './ui/designer/ConditionsPanel';
-import { DesignerCanvas } from './ui/designer/DesignerCanvas';
+import { ShortcutSheet } from './ui/ShortcutSheet';
+import { DesignerStatusBar, InnovatorStatusBar } from './ui/StatusBar';
+import { Toolbar } from './ui/Toolbar';
+import { ConditionsList } from './ui/designer/ConditionsList';
+import { DesignerCanvas, type Variant } from './ui/designer/DesignerCanvas';
 import { Inspector } from './ui/designer/Inspector';
+import { LibraryList } from './ui/designer/LibraryList';
 import { usePalette } from './ui/hooks';
 import { InnovatorCanvas, type HistoryItem } from './ui/innovator/InnovatorCanvas';
 import { ProgrammeCard } from './ui/innovator/ProgrammeCard';
 import { RecipeBuilder } from './ui/innovator/RecipeBuilder';
-import { downloadProgramme, loadSaved, pickProgrammeFile, save, type Role } from './ui/persist';
+import { latestPublished, nextVersion, useLibrary } from './ui/library';
+import { loadSaved, pickProgrammeFile, save, type LibraryEntry } from './ui/persist';
+import { Tabs } from './ui/primitives';
 import { useProgrammeHistory } from './ui/store';
-import { TemplatePicker } from './ui/TemplatePicker';
-import { TopBar } from './ui/TopBar';
-import { Button } from './ui/components/controls';
-import styles from './ui/App.module.css';
+import { useUI, type Source } from './ui/uiStore';
 
-type Tab = 'left' | 'centre' | 'right';
-
+/**
+ * App shell, laid out like the IEC Lab:
+ *
+ *   ┌──────────────── toolbar 48px ────────────────┐
+ *   │ left 260px │  dotted canvas (artboard) │ 300px │
+ *   │            ├───────────────────────────┤       │
+ *   │            │  status bar 36px          │       │
+ *   └────────────┴───────────────────────────┴───────┘
+ */
 export default function App() {
   const [saved] = useState(loadSaved);
   const store = useProgrammeHistory(() => saved?.programme ?? carro64());
@@ -35,191 +46,207 @@ export default function App() {
   const blocked = hasErrors(issues);
   const palette = usePalette(programme);
 
-  const [role, setRoleState] = useState<Role>(saved?.role === 'innovator' && !hasErrors(validate(saved.programme)) ? 'innovator' : 'designer');
-  const [panel, setPanel] = useState<PanelId>('series');
-  const [picker, setPicker] = useState<'first' | 'new' | null>(saved ? null : 'first');
-  const [toast, setToast] = useState<{ msg: string; kind: 'info' | 'error'; id: number } | null>(null);
-  const [tab, setTab] = useState<Tab>('centre');
+  const ui = useUI();
+  const { theme, role, source, notify } = ui;
+  const entries = useLibrary((s) => s.entries);
 
-  const [rawRecipe, setRawRecipe] = useState<Recipe>(() => saved?.recipe ?? defaultRecipe(programme));
-  const recipe = useMemo(() => normaliseRecipe(programme, rawRecipe), [programme, rawRecipe]);
+  // The theme lives on <html> so the CSS variables in index.css cascade everywhere.
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  // Innovators see the latest published version, or the current draft if nothing is published.
+  const published = latestPublished(entries, programme.id);
+  const innovatorProgramme = published?.programme ?? programme;
+  const innovatorPalette = usePalette(innovatorProgramme);
+  const firstError = issues.find((i) => i.level === 'error')?.message ?? null;
+  const innovatorBlocked = !published && blocked ? `Not ready for innovators: ${firstError}` : null;
+
+  // Restore the saved role once (only if innovators can actually use the programme).
+  const restored = useRef(false);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    if (saved?.role === 'innovator' && !innovatorBlocked) useUI.getState().setRole('innovator');
+  }, [saved, innovatorBlocked]);
+  const effectiveRole = role === 'innovator' && innovatorBlocked ? 'designer' : role;
+  const designer = effectiveRole === 'designer';
+
+  // ---- Innovator recipe and session history ----
+  const [rawRecipe, setRawRecipe] = useState<Recipe>(() => saved?.recipe ?? defaultRecipe(innovatorProgramme));
+  const recipe = useMemo(() => normaliseRecipe(innovatorProgramme, rawRecipe), [innovatorProgramme, rawRecipe]);
+  const innovatorOutcome = useMemo(() => render(innovatorProgramme, recipe), [innovatorProgramme, recipe]);
   const [history, setHistory] = useState<HistoryItem[]>([]);
-
-  const notify = useCallback((msg: string, kind: 'info' | 'error' = 'info') => setToast({ msg, kind, id: Date.now() }), []);
+  const recipeCode = encodeRecipe(recipe);
   useEffect(() => {
-    if (!toast) return;
-    const t = setTimeout(() => setToast(null), toast.kind === 'error' ? 6000 : 3500);
-    return () => clearTimeout(t);
-  }, [toast]);
-
-  // Autosave (debounced, and flushed when the page is hidden or closed).
-  const latest = useRef({ programme, recipe, role });
-  latest.current = { programme, recipe, role };
+    if (effectiveRole !== 'innovator') return;
+    setHistory((h) => (h[0]?.key === recipeCode ? h : [{ recipe, outcome: innovatorOutcome, key: recipeCode }, ...h.filter((x) => x.key !== recipeCode)].slice(0, 20)));
+    // Keyed on the recipe code: the recipe object changes identity on every render.
+  }, [recipeCode, effectiveRole]);
   useEffect(() => {
-    const t = setTimeout(() => save(latest.current), 250);
+    if (effectiveRole === 'designer') setHistory([]);
+  }, [effectiveRole]);
+
+  // ---- Designer: variants and the Frame view's outcome ----
+  const variants: Variant[] = useMemo(() => randomRecipes(programme, 12, ui.variantSeed).map((r) => ({ recipe: r, outcome: render(programme, r) })), [programme, ui.variantSeed]);
+  const frameRecipe = ui.frameVariant !== null ? variants[ui.frameVariant].recipe : defaultRecipe(programme);
+  const frameOutcome = ui.frameVariant !== null ? variants[ui.frameVariant].outcome : render(programme, frameRecipe);
+
+  // ---- Autosave (debounced, and flushed when the page is hidden or closed) ----
+  const latest = useRef({ programme, recipe, role: effectiveRole });
+  latest.current = { programme, recipe, role: effectiveRole };
+  useEffect(() => {
+    const t = setTimeout(() => {
+      save(latest.current);
+      useUI.getState().set({ savedAt: Date.now() });
+    }, 250);
     return () => clearTimeout(t);
-  }, [programme, recipe, role]);
+  }, [programme, recipe, effectiveRole]);
   useEffect(() => {
     const flush = () => save(latest.current);
     window.addEventListener('pagehide', flush);
     return () => window.removeEventListener('pagehide', flush);
   }, []);
 
-  // Session history of outcomes (innovator).
-  const recipeCode = encodeRecipe(recipe);
-  useEffect(() => {
-    if (role !== 'innovator') return;
-    setHistory((h) => {
-      if (h[0]?.key === recipeCode) return h;
-      const item = { recipe, outcome: render(programme, recipe), key: recipeCode };
-      return [item, ...h.filter((x) => x.key !== recipeCode)].slice(0, 20);
-    });
-    // Keyed on the recipe code: the recipe object itself changes identity on every render.
-  }, [recipeCode, role]);
+  // ---- Loading programmes ----
+  const loadProgramme = useCallback(
+    (p: Programme, message?: string) => {
+      update(() => p);
+      setRawRecipe(defaultRecipe(p));
+      useUI.getState().set({ frameVariant: null, drawing: null, groupStep: null });
+      useUI.getState().setRole('designer');
+      if (message) notify(message);
+    },
+    [update, notify],
+  );
 
-  const setRole = (r: Role) => {
-    if (r === 'innovator' && blocked) {
-      setPanel(issues.find((i) => i.level === 'error')!.panel);
-      setTab('right');
-      notify(`Not ready for innovators yet. ${issues.find((i) => i.level === 'error')!.message}`, 'error');
-      return;
+  const programmeFor = (s: Source): Programme | null => {
+    if (s.startsWith('lib:')) {
+      const e = entries.find((x) => x.id === s.slice(4));
+      return e ? structuredClone(e.programme) : null;
     }
-    if (r !== role) setHistory([]);
-    setRoleState(r);
+    return TEMPLATES.find((t) => t.id === s)?.make() ?? null;
+  };
+  const onSource = (s: Source) => {
+    const p = programmeFor(s);
+    if (!p) return;
+    useUI.getState().setSource(s);
+    loadProgramme(p, `Loaded “${p.name}”`);
+  };
+  const onReset = () => {
+    const p = programmeFor(source) ?? carro64();
+    loadProgramme(p, `Reset to “${p.name}”`);
+  };
+  const openEntry = (e: LibraryEntry) => {
+    useUI.getState().setSource(`lib:${e.id}`);
+    loadProgramme(structuredClone(e.programme), `Opened “${e.name}${e.version ? ` v${e.version}` : ''}”`);
+  };
+  const onImport = async () => {
+    try {
+      const p = await pickProgrammeFile();
+      loadProgramme(p, `Opened “${p.name}”`);
+    } catch (e) {
+      notify(e instanceof Error ? e.message : 'Couldn’t open that file');
+    }
+  };
+  const onPublish = () => {
+    const v = useLibrary.getState().publish(programme);
+    notify(`Published “${programme.name}” v${v}`);
   };
 
-  // Undo / redo shortcuts (designer only, and not while typing).
+  // ---- Keyboard shortcuts (ignored while typing) ----
+  const keyState = useRef({ recipe, setRawRecipe, store, designer });
+  keyState.current = { recipe, setRawRecipe, store, designer };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (role !== 'designer') return;
       const t = e.target as HTMLElement;
-      if (t.closest('input[type="text"], input:not([type]), textarea, [contenteditable]')) return;
+      if (t.closest?.('input, textarea, select, [contenteditable]')) return;
+      const s = useUI.getState();
+      const { recipe, setRawRecipe, store, designer } = keyState.current;
       const mod = e.metaKey || e.ctrlKey;
-      if (!mod) return;
-      if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      const k = e.key.toLowerCase();
+      if (e.key === '?') return s.set({ shortcutsOpen: !s.shortcutsOpen });
+      if (s.shortcutsOpen) {
+        if (e.key === 'Escape') s.set({ shortcutsOpen: false });
+        return;
+      }
+      if (s.drawing) return; // the path drawing handles its own keys
+      if (k === 'z' || (mod && k === 'y')) {
+        if (!designer) return;
         e.preventDefault();
-        store.undo();
-      } else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') {
+        if (e.shiftKey || k === 'y') store.redo();
+        else store.undo();
+        return;
+      }
+      if (mod || e.altKey) return;
+      if (k === 'escape') return s.set({ frameVariant: null });
+      if (k === 'f') return designer ? s.set({ designerView: 'frame' }) : s.set({ innovatorView: 'outcome' });
+      if (k === 'v' && designer) return s.set({ designerView: 'variants' });
+      if (k === 'g') return designer ? s.set({ designerView: s.designerView === 'group' ? 'frame' : 'group' }) : s.set({ innovatorView: s.innovatorView === 'group' ? 'outcome' : 'group' });
+      if (k === 'n') return s.toggleOverlay('numbers');
+      if (k === 'q') return s.toggleOverlay('quarters');
+      if (!designer && k === 'r' && recipe.chance.amount > 0) return setRawRecipe({ ...recipe, chance: { ...recipe.chance, seed: Math.floor(Math.random() * 2 ** 31) } });
+      if (!designer && e.key === 'Backspace' && recipe.seriesMoves.length) {
         e.preventDefault();
-        store.redo();
+        return setRawRecipe({ ...recipe, seriesMoves: recipe.seriesMoves.slice(0, -1) });
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [role, store]);
+  }, []);
 
-  const loadProgramme = (p: Programme, message?: string) => {
-    update(() => p);
-    setRawRecipe(defaultRecipe(p));
-    setHistory([]);
-    setRoleState('designer');
-    if (message) notify(message);
-  };
-
-  const onImport = async () => {
-    try {
-      const p = await pickProgrammeFile();
-      loadProgramme(p, `Opened “${p.name}”.`);
-    } catch (e) {
-      notify(e instanceof Error ? e.message : 'Couldn’t open that file.', 'error');
-    }
-  };
-
-  const designer = role === 'designer';
+  const exportTarget = designer
+    ? { programme, outcome: frameOutcome, palette, recipe: frameRecipe }
+    : { programme: innovatorProgramme, outcome: innovatorOutcome, palette: innovatorPalette, recipe };
 
   return (
-    <div className={styles.app}>
-      <TopBar
-        name={programme.name}
+    <div className="flex h-full flex-col">
+      <Toolbar
+        name={designer ? programme.name : `${innovatorProgramme.name}${published ? ` v${published.version}` : ''}`}
         onName={(name) => update((p) => ({ ...p, name }), 'name')}
-        role={role}
-        onRole={setRole}
+        innovatorBlocked={innovatorBlocked}
         canUndo={store.canUndo}
         canRedo={store.canRedo}
         onUndo={store.undo}
         onRedo={store.redo}
-        onNew={() => setPicker('new')}
+        onReset={onReset}
+        onSource={onSource}
+        publishVersion={nextVersion(entries, programme.id)}
+        publishBlocked={blocked ? `Not ready for innovators: ${firstError}` : null}
+        onPublish={onPublish}
+        exportTarget={exportTarget}
         onImport={onImport}
-        onExport={() => downloadProgramme(programme)}
-        onPreview={() => setRole('innovator')}
-        blocked={blocked}
+        numbersAvailable={designer || innovatorProgramme.notation.showLabelsToInnovator}
       />
-
-      {!designer && (
-        <div className={styles.previewBar} role="status">
-          <span>Innovator view: you can apply and chain the moves the designer allowed.</span>
-          <Button size="sm" variant="ghost" onClick={() => setRole('designer')}>
-            Back to designing
-          </Button>
-        </div>
-      )}
-
-      <nav className={styles.tabs} aria-label="Panels">
-        {(
-          [
-            ['left', designer ? 'Conditions' : 'Recipe'],
-            ['centre', designer ? 'Canvas' : 'Outcome'],
-            ['right', designer ? 'Inspector' : 'Programme'],
-          ] as [Tab, string][]
-        ).map(([t, label]) => (
-          <button key={t} type="button" aria-pressed={tab === t} className={tab === t ? styles.tabOn : undefined} onClick={() => setTab(t)}>
-            {label}
-          </button>
-        ))}
-      </nav>
-
-      <main className={styles.layout} data-tab={tab}>
-        <aside className={`${styles.panel} ${styles.left}`} aria-label={designer ? 'Conditions' : 'Recipe builder'}>
-          {designer ? (
-            <ConditionsPanel
-              programme={programme}
-              issues={issues}
-              selected={panel}
-              onSelect={(id) => {
-                setPanel(id);
-                setTab('right');
-              }}
+      <div className="flex min-h-0 flex-1">
+        {designer ? (
+          <aside className="flex w-[260px] shrink-0 flex-col border-r border-border bg-panel">
+            <Tabs
+              tabs={[
+                { id: 'conditions', label: 'Conditions' },
+                { id: 'library', label: 'Library' },
+              ]}
+              value={ui.designerLeft}
+              onChange={(designerLeft) => ui.set({ designerLeft })}
             />
-          ) : (
-            <RecipeBuilder programme={programme} palette={palette} recipe={recipe} setRecipe={setRawRecipe} />
-          )}
-        </aside>
-        <section className={styles.centre} aria-label="Canvas">
+            <div className="min-h-0 flex-1 overflow-y-auto">
+              {ui.designerLeft === 'conditions' ? <ConditionsList programme={programme} issues={issues} /> : <LibraryList current={programme} onOpen={openEntry} />}
+            </div>
+          </aside>
+        ) : (
+          <RecipeBuilder programme={innovatorProgramme} palette={innovatorPalette} recipe={recipe} setRecipe={setRawRecipe} history={history} />
+        )}
+        <main className="flex min-w-0 flex-1 flex-col">
           {designer ? (
-            <DesignerCanvas programme={programme} palette={palette} />
+            <DesignerCanvas programme={programme} palette={palette} update={update} variants={variants} frameRecipe={frameRecipe} frameOutcome={frameOutcome} />
           ) : (
-            <InnovatorCanvas programme={programme} palette={palette} recipe={recipe} setRecipe={setRawRecipe} history={history} notify={notify} />
+            <InnovatorCanvas programme={innovatorProgramme} palette={innovatorPalette} recipe={recipe} outcome={innovatorOutcome} />
           )}
-        </section>
-        <aside className={`${styles.panel} ${styles.right}`} aria-label={designer ? 'Inspector' : 'Programme card'}>
-          {designer ? (
-            <Inspector panel={panel} programme={programme} update={update} palette={palette} issues={issues} onPreview={() => setRole('innovator')} canPreview={!blocked} />
-          ) : (
-            <ProgrammeCard programme={programme} palette={palette} />
-          )}
-        </aside>
-      </main>
-
-      {picker && (
-        <TemplatePicker
-          first={picker === 'first'}
-          onClose={picker === 'new' ? () => setPicker(null) : undefined}
-          onPick={(p) => {
-            if (picker === 'first') {
-              // First load: start fresh without an undo step back to the placeholder.
-              store.reset(p);
-              setRawRecipe(defaultRecipe(p));
-            } else loadProgramme(p, `Started “${p.name}”. Undo to go back.`);
-            setPicker(null);
-          }}
-        />
-      )}
-
-      {toast && (
-        <div key={toast.id} className={`${styles.toast} ${toast.kind === 'error' ? styles.toastErr : ''}`} role={toast.kind === 'error' ? 'alert' : 'status'}>
-          {toast.msg}
-        </div>
-      )}
+          {designer ? <DesignerStatusBar programme={programme} issues={issues} /> : <InnovatorStatusBar programme={innovatorProgramme} recipe={recipe} setRecipe={setRawRecipe} />}
+        </main>
+        {designer ? <Inspector programme={programme} update={update} palette={palette} issues={issues} /> : <ProgrammeCard programme={innovatorProgramme} palette={innovatorPalette} />}
+      </div>
+      <ShortcutSheet />
     </div>
   );
 }

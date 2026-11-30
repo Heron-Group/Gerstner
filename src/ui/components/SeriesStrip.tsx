@@ -1,30 +1,29 @@
-import { useEffect, useRef, type CSSProperties } from 'react';
-import { stepLabel, type LabelStyle, type OKLCH } from '../../engine';
+import { useEffect, useRef } from 'react';
+import type { LabelStyle } from '../../engine';
+import { stepLabel } from '../../engine';
 import { swatchTip, type Palette } from '../hooks';
-import styles from './SeriesStrip.module.css';
+import { cx } from '../primitives';
 
-interface Props {
+interface StripProps {
   palette: Palette;
   /** Neighbouring pairs to flag as too close. */
   warnings?: [number, number][];
-  labels?: LabelStyle;
   /** Highlighted steps (e.g. while picking a swap pair). */
   selected?: number[];
   onSwatch?: (i: number) => void;
   height?: number;
+  /** Step numbers under every fourth cell. */
+  numbers?: boolean;
   /** Animate stretching when the step count changes. */
   stretch?: boolean;
-  /** Order to show steps in (defaults to 0..n-1). */
-  order?: number[];
   label?: string;
 }
 
-/** A row of swatches, one per step of the series. */
-export function SeriesStrip({ palette, warnings = [], labels = 'none', selected = [], onSwatch, height = 36, stretch, order, label = 'Colour series' }: Props) {
+/** The series as a row of cells, 1px apart, with step numbers under every fourth. */
+export function SeriesStrip({ palette, warnings = [], selected = [], onSwatch, height = 24, numbers = true, stretch, label = 'Colour series' }: StripProps) {
   const n = palette.hex.length;
-  const prevN = useRef(n);
   const ref = useRef<HTMLDivElement>(null);
-
+  const prevN = useRef(n);
   useEffect(() => {
     if (!stretch || prevN.current === n || !ref.current) {
       prevN.current = n;
@@ -32,106 +31,85 @@ export function SeriesStrip({ palette, warnings = [], labels = 'none', selected 
     }
     const from = prevN.current / n;
     prevN.current = n;
-    ref.current.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(1)' }], {
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450,
-      easing: 'cubic-bezier(.2,.8,.2,1)',
-    });
+    ref.current.animate([{ transform: `scaleX(${from})` }, { transform: 'scaleX(1)' }], { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 400, easing: 'ease-out' });
   }, [n, stretch]);
-
-  const seq = order ?? palette.hex.map((_, i) => i);
-  const warnAt = new Set(warnings.filter(([a, b]) => b === a + 1).map(([a]) => a));
-  const wrapWarn = warnings.some(([a, b]) => b === 0 && a === n - 1);
+  const warnAfter = new Set(warnings.map(([a, b]) => (b === 0 ? n - 1 : a)));
 
   return (
-    <div className={styles.wrap}>
-      <div ref={ref} className={styles.strip} style={{ height }} role="list" aria-label={label}>
-        {seq.map((i, pos) => {
-          const Tag = onSwatch ? 'button' : 'div';
-          return (
-            <Tag
-              key={pos}
-              role="listitem"
-              type={onSwatch ? 'button' : undefined}
-              tabIndex={0}
-              className={`${styles.swatch} ${selected.includes(i) ? styles.selected : ''}`}
-              style={{ background: palette.hex[i], color: palette.light[i] ? 'rgba(0,0,0,.65)' : 'rgba(255,255,255,.9)' } as CSSProperties}
-              data-tip={swatchTip(i, palette.colours[i], labels)}
-              aria-label={swatchTip(i, palette.colours[i], labels).replace('\n', ', ')}
-              onClick={onSwatch ? () => onSwatch(i) : undefined}
-            >
-              {labels !== 'none' && n <= 36 ? <span className={styles.label}>{stepLabel(i, labels)}</span> : null}
-            </Tag>
+    <div className="w-full">
+      <div ref={ref} className="flex w-full origin-left gap-px" style={{ height }} role="list" aria-label={label}>
+        {palette.hex.map((hex, i) => {
+          const tip = swatchTip(i, palette.colours[i]);
+          const common = {
+            role: 'listitem',
+            title: tip,
+            'aria-label': tip.replace('\n', ', '),
+            className: cx(
+              'relative min-w-0 flex-1 first:rounded-l last:rounded-r',
+              onSwatch && 'cursor-pointer hover:-translate-y-px',
+              selected.includes(i) && 'ring-1 ring-accent ring-offset-1 ring-offset-panel',
+            ),
+            style: { background: hex, transition: 'background-color 400ms ease' },
+          };
+          return onSwatch ? (
+            <button key={i} type="button" {...common} onClick={() => onSwatch(i)}>
+              {warnAfter.has(i) && <WarnTick />}
+            </button>
+          ) : (
+            <div key={i} {...common}>
+              {warnAfter.has(i) && <WarnTick />}
+            </div>
           );
         })}
       </div>
-      {!order && (warnAt.size > 0 || wrapWarn) && (
-        <div className={styles.warnLayer} aria-hidden>
-          {[...warnAt].map((a) => (
-            <span key={a} className={styles.warnMark} style={{ left: `${((a + 1) / n) * 100}%` }} title={`Steps ${a + 1} and ${a + 2} are hard to tell apart`}>
-              !
+      {numbers && (
+        <div className="mt-0.5 flex w-full gap-px" aria-hidden>
+          {palette.hex.map((_, i) => (
+            <span key={i} className="min-w-0 flex-1 text-[10px] leading-3 text-faint tabular-nums">
+              {i % 4 === 0 ? stepLabel(i, 'number') : ''}
             </span>
           ))}
-          {wrapWarn && (
-            <span className={styles.warnMark} style={{ left: '100%' }} title={`Steps ${n} and 1 are hard to tell apart`}>
-              !
-            </span>
-          )}
         </div>
       )}
     </div>
   );
 }
 
+/** A red tick on the right edge of a cell: this step and the next are hard to tell apart. */
+function WarnTick() {
+  return <span className="absolute -top-1 -right-px z-10 h-[calc(100%+8px)] w-0.5 bg-error" title="Too close to its neighbour" />;
+}
+
 /** The series drawn as a ring, for closed loops. */
-export function SeriesRing({ palette, warnings = [], size = 180, labels = 'none' }: { palette: Palette; warnings?: [number, number][]; size?: number; labels?: LabelStyle }) {
+export function SeriesRing({ palette, size = 120, labels = 'none' }: { palette: Palette; size?: number; labels?: LabelStyle }) {
   const n = palette.hex.length;
   const r = size / 2;
-  const outer = r - 4;
-  const inner = r * 0.56;
+  const outer = r - 2;
+  const inner = r * 0.58;
   const seg = (i: number) => {
     const a0 = (i / n) * Math.PI * 2 - Math.PI / 2;
     const a1 = ((i + 1) / n) * Math.PI * 2 - Math.PI / 2;
     const p = (rad: number, a: number) => `${r + rad * Math.cos(a)} ${r + rad * Math.sin(a)}`;
-    const large = a1 - a0 > Math.PI ? 1 : 0;
-    return `M${p(outer, a0)} A${outer} ${outer} 0 ${large} 1 ${p(outer, a1)} L${p(inner, a1)} A${inner} ${inner} 0 ${large} 0 ${p(inner, a0)}Z`;
-  };
-  const boundary = (b: number) => {
-    const a = (b / n) * Math.PI * 2 - Math.PI / 2;
-    const rad = (outer + inner) / 2;
-    return { x: r + rad * Math.cos(a), y: r + rad * Math.sin(a) };
+    return `M${p(outer, a0)} A${outer} ${outer} 0 0 1 ${p(outer, a1)} L${p(inner, a1)} A${inner} ${inner} 0 0 0 ${p(inner, a0)}Z`;
   };
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={styles.ring} role="list" aria-label="Colour series as a closed loop">
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="block" role="img" aria-label="Colour series as a closed loop">
       {palette.hex.map((hex, i) => (
-        <path key={i} d={seg(i)} fill={hex} stroke="#fff" strokeWidth={1} role="listitem" tabIndex={0} aria-label={swatchTip(i, palette.colours[i], labels).replace('\n', ', ')}>
-          <title>{swatchTip(i, palette.colours[i], labels)}</title>
+        <path key={i} d={seg(i)} fill={hex} stroke="var(--c-panel)" strokeWidth={1} style={{ transition: 'fill 400ms ease' }}>
+          <title>{swatchTip(i, palette.colours[i])}</title>
         </path>
       ))}
       {labels !== 'none' &&
         palette.hex.map((_, i) => {
+          if (i % 4 !== 0) return null;
           const a = ((i + 0.5) / n) * Math.PI * 2 - Math.PI / 2;
-          const rad = (outer + inner) / 2;
+          const rad = outer + 0;
           return (
-            <text key={i} x={r + rad * Math.cos(a)} y={r + rad * Math.sin(a)} className={styles.ringLabel} fill={palette.light[i] ? 'rgba(0,0,0,.65)' : 'rgba(255,255,255,.9)'}>
+            <text key={i} x={r + (rad - (outer - inner) / 2) * Math.cos(a)} y={r + (rad - (outer - inner) / 2) * Math.sin(a)} fontSize={9} textAnchor="middle" dominantBaseline="central" fill={palette.light[i] ? 'rgb(0 0 0 / 0.6)' : 'rgb(255 255 255 / 0.85)'}>
               {stepLabel(i, labels)}
             </text>
           );
         })}
-      {warnings.map(([, b]) => {
-        const { x, y } = boundary(b === 0 ? n : b);
-        return (
-          <g key={b}>
-            <circle cx={x} cy={y} r={7} fill="var(--warning-bright)" stroke="#fff" strokeWidth={1.5} />
-            <text x={x} y={y + 0.5} className={styles.ringWarn}>
-              !
-            </text>
-          </g>
-        );
-      })}
     </svg>
   );
-}
-
-export function SwatchDot({ colour, hex, size = 16 }: { colour: OKLCH; hex: string; size?: number }) {
-  return <span className={styles.dot} style={{ background: hex, width: size, height: size }} title={swatchTip(0, colour).split('\n')[1]} />;
 }

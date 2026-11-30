@@ -1,11 +1,11 @@
-import { isChoice, seriesNoun, stepsFor, type Issue, type PanelId, type Programme } from '../../engine';
+import { isChoice, seriesNoun, stepsFor, type PanelId, type Programme } from '../../engine';
 
 export interface PanelMeta {
   id: PanelId;
   title: string;
   explain: string;
   example: string;
-  /** 'fixed' shows a lock, 'open' an open padlock, null nothing. */
+  /** 'fixed' shows an L badge (Locked), 'open' an S badge (Set), null nothing. */
   lock: (p: Programme) => 'fixed' | 'open' | null;
   summary: (p: Programme) => string;
 }
@@ -73,13 +73,34 @@ export const PANELS: PanelMeta[] = [
   },
   {
     id: 'handover',
-    title: 'Handover',
-    explain: 'Handover: what innovators see when they open your programme.',
+    title: 'Innovator view',
+    explain: 'Innovator view: what innovators see when they open your programme.',
     example: 'A short note on what to try is usually enough.',
     lock: () => null,
     summary: (p) => (p.roles.innovatorIntro.trim() ? 'Intro written' : 'No intro yet'),
   },
 ];
+
+/** One line on how locking or opening this condition changes the search space (Learn tab). */
+export function learnSpace(id: PanelId, p: Programme): string {
+  const steps = stepsFor(p.field.size);
+  switch (id) {
+    case 'pieces':
+    case 'variable':
+    case 'labels':
+      return 'Locked for innovators. It changes how every outcome looks, not how many recipes there are.';
+    case 'series':
+      return `Locked for innovators. Its ${steps} steps are what the moves rearrange; a series with close neighbours makes many recipes look alike.`;
+    case 'field':
+      return `Larger fields hold far more arrangements and give every move more steps to work with. ${p.field.size}×${p.field.size} has ${steps} steps.`;
+    case 'quarters':
+      return 'Fixed by the system: one series per quarter keeps every colour at exactly four pieces, whatever the recipe.';
+    case 'moves':
+      return 'Each allowed move variant, open placement, combining or chance option multiplies the recipes innovators can reach. Lock more to tighten the family; open more to loosen it.';
+    case 'handover':
+      return 'Showing the search space tells innovators how many recipes their toolbox can reach.';
+  }
+}
 
 export function seriesAllowedCount(p: Programme): number {
   const s = p.moves.series;
@@ -90,17 +111,4 @@ const OPENABLE = ['placement', 'combine', 'chance', 'groupStep'] as const;
 
 export function openCount(p: Programme): number {
   return OPENABLE.filter((k) => isChoice(p.moves[k] as never)).length;
-}
-
-/** Fixed vs open conditions, for the summary card. */
-export function conditionCounts(p: Programme) {
-  const open = openCount(p);
-  return { fixed: 5 + OPENABLE.length - open, open, movesAllowed: seriesAllowedCount(p) };
-}
-
-export function panelStatus(id: PanelId, issues: Issue[]): 'ok' | 'warning' | 'error' {
-  const mine = issues.filter((i) => i.panel === id);
-  if (mine.some((i) => i.level === 'error')) return 'error';
-  if (mine.length) return 'warning';
-  return 'ok';
 }

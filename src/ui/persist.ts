@@ -76,3 +76,46 @@ export async function copyText(text: string): Promise<boolean> {
     return false;
   }
 }
+
+// ---- Library: published versions and saved drafts --------------------------
+// Stored under its own key; each entry holds a programme in the same format as above.
+
+const LIBRARY_KEY = 'programme-designer:library:v1';
+
+export interface LibraryEntry {
+  id: string;
+  kind: 'published' | 'draft';
+  /** The id of the programme this is a version of. */
+  programmeId: string;
+  name: string;
+  /** Published versions are numbered per programme, from 1. */
+  version: number | null;
+  savedAt: string;
+  programme: Programme;
+}
+
+export function loadLibrary(): LibraryEntry[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LIBRARY_KEY) ?? '[]');
+    if (!Array.isArray(raw)) return [];
+    const out: LibraryEntry[] = [];
+    for (const e of raw) {
+      try {
+        out.push({ ...e, programme: parseProgramme(JSON.stringify(e.programme)) });
+      } catch {
+        // Skip entries this version can't read.
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveLibrary(entries: LibraryEntry[]): void {
+  try {
+    localStorage.setItem(LIBRARY_KEY, JSON.stringify(entries));
+  } catch {
+    // Storage full or blocked.
+  }
+}

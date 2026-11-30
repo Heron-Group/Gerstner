@@ -49,19 +49,3 @@ export function useElementSize<T extends HTMLElement>() {
   }, []);
   return [ref, size] as const;
 }
-
-/** Returns true for ~900ms after `value` changes (for a brief highlight). */
-export function useFlashOnChange(value: unknown): boolean {
-  const [flash, setFlash] = useState(false);
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setFlash(true);
-    const t = setTimeout(() => setFlash(false), 900);
-    return () => clearTimeout(t);
-  }, [value]);
-  return flash;
-}

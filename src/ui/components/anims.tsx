@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { applySeriesMove, type Combine, type SeriesMove } from '../../engine';
 import { useReducedMotion, type Palette } from '../hooks';
-import styles from './anims.module.css';
+import { cx } from '../primitives';
 
 /** A strip of swatches that slides into the order the move produces while `play` is on. */
 export function MoveAnim({ palette, move, play, height = 20 }: { palette: Palette; move: SeriesMove; play: boolean; height?: number }) {
@@ -10,12 +10,12 @@ export function MoveAnim({ palette, move, play, height = 20 }: { palette: Palett
   const after = applySeriesMove(base, move);
   const pos = (i: number) => (play ? after.indexOf(i) : i);
   return (
-    <div className={styles.moveStrip} style={{ height }} aria-hidden>
+    <div className="relative w-full overflow-hidden rounded bg-hover" style={{ height }} aria-hidden>
       {base.map((i) => (
         <span
           key={i}
-          className={styles.moveSwatch}
-          style={{ background: palette.hex[i], width: `${100 / n}%`, transform: `translateX(${pos(i) * 100}%)` } as CSSProperties}
+          className="absolute inset-y-0 left-0"
+          style={{ background: palette.hex[i], width: `${100 / n}%`, transform: `translateX(${pos(i) * 100}%)`, transition: 'transform 600ms cubic-bezier(0.4, 0, 0.2, 1), background-color 400ms' } as CSSProperties}
         />
       ))}
     </div>
@@ -25,7 +25,7 @@ export function MoveAnim({ palette, move, play, height = 20 }: { palette: Palett
 /** Before → after pair of strips, for places where hover isn't available (e.g. the recipe chain). */
 export function BeforeAfter({ palette, move }: { palette: Palette; move: SeriesMove }) {
   return (
-    <div className={styles.beforeAfter} aria-hidden>
+    <div className="flex w-full flex-col gap-0.5" aria-hidden>
       <MoveAnim palette={palette} move={move} play={false} height={8} />
       <MoveAnim palette={palette} move={move} play height={8} />
     </div>
@@ -63,7 +63,7 @@ export function PathAnim({ m, order, palette, play, size = 72 }: { m: number; or
   const valid = order.length === total;
 
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${m} ${m}`} className={styles.pathSvg} aria-hidden>
+    <svg width={size} height={size} viewBox={`0 0 ${m} ${m}`} className="block shrink-0" aria-hidden>
       {Array.from({ length: total }, (_, cell) => {
         const k = cellOf[cell];
         const shown = k !== undefined && k < count;
@@ -74,8 +74,7 @@ export function PathAnim({ m, order, palette, play, size = 72 }: { m: number; or
             y={Math.floor(cell / m) + 0.04}
             width={0.92}
             height={0.92}
-            fill={shown ? palette.hex[k % palette.hex.length] : '#eee'}
-            className={styles.pathCell}
+            fill={shown ? palette.hex[k % palette.hex.length] : 'var(--c-hover)'}
           />
         );
       })}
@@ -83,13 +82,13 @@ export function PathAnim({ m, order, palette, play, size = 72 }: { m: number; or
         <polyline
           points={order.slice(0, count).map(centre).join(' ')}
           fill="none"
-          stroke="rgba(20,20,20,.75)"
+          stroke="var(--c-text)"
           strokeWidth={Math.max(0.06, 0.32 / Math.sqrt(m))}
           strokeLinejoin="round"
           strokeLinecap="round"
         />
       )}
-      {valid && count > 0 && <circle cx={(order[0] % m) + 0.5} cy={Math.floor(order[0] / m) + 0.5} r={0.18} fill="#1e1e1e" />}
+      {valid && count > 0 && <circle cx={(order[0] % m) + 0.5} cy={Math.floor(order[0] / m) + 0.5} r={0.18} fill="var(--c-text)" />}
     </svg>
   );
 }
@@ -105,7 +104,7 @@ const TRANSFORMS: Record<Combine, [string, string, string, string]> = {
 function QuarterSvg({ quarter, m, palette, negative }: { quarter: number[]; m: number; palette: Palette; negative?: boolean }) {
   const steps = palette.hex.length;
   return (
-    <svg viewBox={`0 0 ${m} ${m}`} className={styles.quarterSvg}>
+    <svg viewBox={`0 0 ${m} ${m}`} className="block h-full w-full">
       {quarter.map((v, i) => (
         <rect key={i} x={i % m} y={Math.floor(i / m)} width={1.02} height={1.02} fill={palette.hex[negative ? steps - 1 - v : v]} />
       ))}
@@ -130,16 +129,16 @@ export function CombineAnim({ quarter, m, palette, combine, play, size = 72 }: {
   const t = TRANSFORMS[combine];
   const negIdx = combine === 'negative' ? [1, 2] : [];
   return (
-    <div className={styles.combine} style={{ width: size, height: size }} aria-hidden>
+    <div className="grid shrink-0 grid-cols-2 grid-rows-2 gap-px" style={{ width: size, height: size }} aria-hidden>
       {[0, 1, 2, 3].map((q) => (
         <div
           key={q}
-          className={`${styles.combineQ} ${phase === 'start' ? styles.noTransition : ''}`}
-          style={{ transform: phase === 'start' ? 'none' : t[q] }}
+          className="relative"
+          style={{ transform: phase === 'start' ? 'none' : t[q], transition: phase === 'start' ? 'none' : 'transform 700ms cubic-bezier(0.4, 0, 0.2, 1)' }}
         >
           <QuarterSvg quarter={quarter} m={m} palette={palette} />
           {negIdx.includes(q) && (
-            <div className={styles.negLayer} style={{ opacity: phase === 'start' ? 0 : 1 }}>
+            <div className={cx('absolute inset-0')} style={{ opacity: phase === 'start' ? 0 : 1, transition: phase === 'start' ? 'none' : 'opacity 700ms ease' }}>
               <QuarterSvg quarter={quarter} m={m} palette={palette} negative />
             </div>
           )}
