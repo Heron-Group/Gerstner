@@ -37,6 +37,19 @@ const GROUPS: { title: string; rows: [string, string][] }[] = [
     ],
   },
   {
+    title: 'Evolve',
+    rows: [
+      ['1 – 9', 'Select a version by grid position'],
+      ['Enter', 'Breed from the selected version (re-breed if it’s the parent)'],
+      ['Double-click', 'Breed straight away'],
+      ['Z  or  ⇧ Z', 'Back or forward a generation'],
+      ['[  or  ]', 'Step size down or up'],
+      ['P', 'Grid or Parent view'],
+      ['C', 'Show or hide the change labels'],
+      ['Esc', 'Clear the selection'],
+    ],
+  },
+  {
     title: 'Help',
     rows: [['?', 'Show or hide this sheet']],
   },

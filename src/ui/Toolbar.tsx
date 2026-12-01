@@ -2,17 +2,17 @@ import { TEMPLATES } from '../engine';
 import { ExportMenu, type ExportTarget } from './ExportMenu';
 import { ChevronDownIcon, GroupIcon, LogoMark, MoonIcon, NumbersIcon, RedoIcon, ResetIcon, SunIcon, UndoIcon } from './icons';
 import { useLibrary } from './library';
-import type { Role } from './persist';
 import { Badge, IconButton, cx } from './primitives';
-import { useUI, type Source } from './uiStore';
+import { useUI, type Source, type View } from './uiStore';
 
-const TEMPLATE_LABEL: Record<string, string> = { carro64: 'Carro 64 (Gerstner, 1958)', blank: 'Blank' };
 
 interface Props {
   name: string;
   onName: (s: string) => void;
   /** Why the Innovator tab is disabled, if it is. */
   innovatorBlocked: string | null;
+  /** Why the Evolve tab is disabled, if it is. */
+  evolveBlocked: string | null;
   canUndo: boolean;
   canRedo: boolean;
   onUndo: () => void;
@@ -32,14 +32,15 @@ export function Toolbar(props: Props) {
   const { theme, toggleTheme, role, setRole, source, overlays, toggleOverlay, designerView, innovatorView, set } = useUI();
   const entries = useLibrary((s) => s.entries);
   const designer = role === 'designer';
-  const groupOn = designer ? designerView === 'group' : innovatorView === 'group';
+  const evolving = role === 'evolve';
+  const groupOn = designer ? designerView === 'group' : !evolving && innovatorView === 'group';
 
-  const tab = (r: Role, label: string, disabledReason: string | null) => (
+  const tab = (r: View, label: string, disabledReason: string | null) => (
     <button
       key={r}
       onClick={() => setRole(r)}
       disabled={!!disabledReason}
-      title={disabledReason ?? (r === 'designer' ? 'Set the conditions' : 'Make outcomes inside the conditions')}
+      title={disabledReason ?? (r === 'designer' ? 'Set the conditions' : r === 'innovator' ? 'Make outcomes inside the conditions' : 'Evolve recipes by choosing, Blind Watchmaker style')}
       aria-pressed={role === r}
       className={cx(
         'h-7 rounded px-2.5 text-ui',
@@ -75,6 +76,7 @@ export function Toolbar(props: Props) {
       <nav className="flex gap-1" aria-label="View">
         {tab('designer', 'Designer', null)}
         {tab('innovator', 'Innovator', props.innovatorBlocked)}
+        {tab('evolve', 'Evolve', props.evolveBlocked)}
       </nav>
       {!designer && <Badge>Preview</Badge>}
 
@@ -90,7 +92,7 @@ export function Toolbar(props: Props) {
         >
           {TEMPLATES.map((t) => (
             <option key={t.id} value={t.id}>
-              {TEMPLATE_LABEL[t.id] ?? t.name}
+              {t.name}
             </option>
           ))}
           {entries.length > 0 && <option disabled>──────────</option>}
@@ -108,10 +110,10 @@ export function Toolbar(props: Props) {
 
       {/* Centre */}
       <div className="mx-auto flex items-center gap-0.5">
-        <IconButton label="Undo (Z)" onClick={props.onUndo} disabled={!designer || !props.canUndo}>
+        <IconButton label={evolving ? 'Back a generation (Z)' : 'Undo (Z)'} onClick={props.onUndo} disabled={!props.canUndo}>
           <UndoIcon />
         </IconButton>
-        <IconButton label="Redo (⇧Z)" onClick={props.onRedo} disabled={!designer || !props.canRedo}>
+        <IconButton label={evolving ? 'Forward a generation (⇧Z)' : 'Redo (⇧Z)'} onClick={props.onRedo} disabled={!props.canRedo}>
           <RedoIcon />
         </IconButton>
         <IconButton label="Reset to template" onClick={props.onReset} disabled={!designer}>
@@ -131,6 +133,8 @@ export function Toolbar(props: Props) {
           label="Group view (G)"
           onClick={() => (designer ? set({ designerView: groupOn ? 'frame' : 'group' }) : set({ innovatorView: groupOn ? 'outcome' : 'group' }))}
           active={groupOn}
+          disabled={evolving}
+          hint={evolving ? 'not used in Evolve' : undefined}
         >
           <GroupIcon />
         </IconButton>

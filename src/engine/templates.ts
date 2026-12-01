@@ -1,6 +1,6 @@
 import type { Programme } from './types';
 
-export type TemplateId = 'carro64' | 'blank';
+export type TemplateId = 'carro';
 
 function newId(): string {
   if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) return crypto.randomUUID();
@@ -50,11 +50,11 @@ export function carro64(): Programme {
   };
 }
 
-/** Blank: 8×8, 16 greys, only reverse allowed, everything else fixed. */
-export function blank(): Programme {
+/** Carro: 8×8, 16 greys, only reverse allowed, everything else fixed. */
+export function carro(): Programme {
   return {
     id: newId(),
-    name: 'Untitled programme',
+    name: 'Carro',
     author: '',
     createdAt: new Date().toISOString(),
     schemaVersion: 1,
@@ -89,17 +89,15 @@ export function blank(): Programme {
   };
 }
 
+/** The former name of the Carro template, kept for existing callers and tests. */
+export const blank = carro;
+
+/** Templates offered in the UI. carro64() stays exported for tests but isn't listed. */
 export const TEMPLATES: { id: TemplateId; name: string; description: string; make: () => Programme }[] = [
   {
-    id: 'carro64',
-    name: 'Carro 64',
-    description: 'Gerstner, 1958. 8×8, sixteen hues around the colour wheel, every move open to the innovator.',
-    make: carro64,
-  },
-  {
-    id: 'blank',
-    name: 'Blank',
-    description: '8×8, sixteen greys. Only “reverse” is allowed; everything else is fixed. Start here to build your own.',
-    make: blank,
+    id: 'carro',
+    name: 'Carro',
+    description: '8×8, sixteen greys. Only “reverse” is open to innovators; everything else is fixed. Open more conditions to give innovators and Evolve more to work with.',
+    make: carro,
   },
 ];

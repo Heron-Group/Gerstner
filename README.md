@@ -4,6 +4,7 @@ A visual tool for designing *programmes* in the sense of Karl Gerstner's *Design
 
 - **Designer** decides *what*: pieces, series, field, labels and which moves are allowed. Each condition is **Fixed** or **Open**.
 - **Innovator** decides *how*: which allowed moves to use, and in which order (a **recipe**). The same programme and recipe always give the same **outcome**.
+- **Evolve** breeds recipes inside the designer's conditions, Blind Watchmaker style: a parent in the centre of a 3×3 grid, eight children each with one gene changed, and you pick the next parent.
 
 Everything runs in the browser. There is no backend. Work autosaves to `localStorage`, programmes import and export as `.json` files, and published versions and drafts are kept in a Library in the same browser.
 
@@ -33,7 +34,8 @@ src/engine/      Pure, framework-free TypeScript. The UI only calls this.
   validate.ts      blocking errors and warnings
   recipe.ts        recipe variants, normalising, codes, plain-language descriptions
   programme.ts     import parsing, field-size changes
-  templates.ts     Carro 64 and Blank
+  templates.ts     Carro (the one template in the UI) and carro64(), kept for tests
+  evolve/          genes (the open conditions, in the IEC Lab's EnumGene format), breeding, runs, tests
   engine.test.ts
 src/index.css      theme tokens (copied from the IEC Lab) and Tailwind v4
 src/ui/
@@ -45,6 +47,8 @@ src/ui/
   library.ts       published versions and drafts
   designer/        Conditions and Library lists, inspector (Design / Learn), canvas views, path drawing
   innovator/       Recipe and History, outcome canvas, programme card (Programme / Learn)
+  evolve/          Run and History, the 3×3 grid, inspector (Programme / Learn / Genes)
+  evolveStore.ts   the Evolve run, autosaved under its own localStorage key
   components/      Frame, pan/zoom canvas, series strip and ring, OKLCH popover, move animations
 ```
 
@@ -55,3 +59,4 @@ src/ui/
 - Recipe counts ignore chance seeds. The status bar shows counts exactly up to a million, then as 10^x.
 - Tightness compares the recipes the toolbox reaches with the recipes a fully open toolbox would reach (every move, parameter and option), on a log scale.
 - Zigzag centres and swap pairs are stored 0-based and shown 1-based in the UI.
+- Evolve genes are ordered enums. From the default recipe every gene sits at the start of its options, so a ±step child can only move it one way, and empty move slots all give the same first move; the first generation can therefore have fewer than eight distinct children.

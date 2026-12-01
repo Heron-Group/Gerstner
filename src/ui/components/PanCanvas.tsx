@@ -164,7 +164,7 @@ export function Artboard({ name, children, caption }: { name: string; children: 
 /** The bar along the top of the canvas: a view switch, then toggles. */
 export function OverlayBar<T extends string>({ views, value, onChange, children }: { views: { id: T; label: string; key: string }[]; value: T; onChange: (v: T) => void; children?: ReactNode }) {
   return (
-    <div className="flex h-9 shrink-0 items-center gap-1 border-b border-border bg-panel px-3">
+    <div className="flex h-10 shrink-0 items-center gap-1 border-b border-border bg-panel px-2">
       <div className="mr-3 flex rounded bg-hover p-0.5" role="tablist" aria-label="Centre view">
         {views.map((v) => (
           <button

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  carro64,
+  carro,
   defaultRecipe,
   encodeRecipe,
   hasErrors,
@@ -13,7 +13,13 @@ import {
   type Recipe,
 } from './engine';
 import { ShortcutSheet } from './ui/ShortcutSheet';
-import { DesignerStatusBar, InnovatorStatusBar } from './ui/StatusBar';
+import { DesignerStatusBar, EvolveStatusBar, InnovatorStatusBar } from './ui/StatusBar';
+import { ConfirmDialog } from './ui/ConfirmDialog';
+import { buildGenes, canRedo as runCanRedo, canUndo as runCanUndo } from './engine/evolve';
+import { EvolveCanvas, useEvolveKeys } from './ui/evolve/EvolveCanvas';
+import { CONFIRM_AFTER, EvolveInspector, EvolveLeft } from './ui/evolve/EvolvePanels';
+import { versionAt } from './ui/evolve/shared';
+import { isStale, useEvolve } from './ui/evolveStore';
 import { Toolbar } from './ui/Toolbar';
 import { ConditionsList } from './ui/designer/ConditionsList';
 import { DesignerCanvas, type Variant } from './ui/designer/DesignerCanvas';
@@ -40,7 +46,7 @@ import { useUI, type Source } from './ui/uiStore';
  */
 export default function App() {
   const [saved] = useState(loadSaved);
-  const store = useProgrammeHistory(() => saved?.programme ?? carro64());
+  const store = useProgrammeHistory(() => saved?.programme ?? carro());
   const { programme, update } = store;
   const issues = useMemo(() => validate(programme), [programme]);
   const blocked = hasErrors(issues);
@@ -62,15 +68,21 @@ export default function App() {
   const firstError = issues.find((i) => i.level === 'error')?.message ?? null;
   const innovatorBlocked = !published && blocked ? `Not ready for innovators: ${firstError}` : null;
 
-  // Restore the saved role once (only if innovators can actually use the programme).
+  // Evolve uses the same version as Innovator, and needs at least one open condition (gene).
+  const geneCount = useMemo(() => buildGenes(innovatorProgramme).length, [innovatorProgramme]);
+  const evolveBlocked = geneCount === 0 ? 'Nothing is open to evolve. Set at least one condition as open in Designer.' : innovatorBlocked;
+
+  // Restore the saved view once (only if it can actually be used).
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current) return;
     restored.current = true;
-    if (saved?.role === 'innovator' && !innovatorBlocked) useUI.getState().setRole('innovator');
-  }, [saved, innovatorBlocked]);
-  const effectiveRole = role === 'innovator' && innovatorBlocked ? 'designer' : role;
+    if (useEvolve.getState().open && !evolveBlocked) useUI.getState().setRole('evolve');
+    else if (saved?.role === 'innovator' && !innovatorBlocked) useUI.getState().setRole('innovator');
+  }, [saved, innovatorBlocked, evolveBlocked]);
+  const effectiveRole = (role === 'innovator' && innovatorBlocked) || (role === 'evolve' && evolveBlocked) ? 'designer' : role;
   const designer = effectiveRole === 'designer';
+  const evolving = effectiveRole === 'evolve';
 
   // ---- Innovator recipe and session history ----
   const [rawRecipe, setRawRecipe] = useState<Recipe>(() => saved?.recipe ?? defaultRecipe(innovatorProgramme));
@@ -87,21 +99,37 @@ export default function App() {
     if (effectiveRole === 'designer') setHistory([]);
   }, [effectiveRole]);
 
+  // ---- Evolve: keep the run in step with the programme version ----
+  const run = useEvolve((s) => s.run);
+  const [staleConfirm, setStaleConfirm] = useState(false);
+  useEffect(() => {
+    useEvolve.getState().setOpen(evolving);
+    if (!evolving) return;
+    const ev = useEvolve.getState();
+    if (isStale(ev.run, innovatorProgramme) && ev.run && ev.run.generations.length > CONFIRM_AFTER) return setStaleConfirm(true);
+    if (ev.sync(innovatorProgramme, recipe)) notify('The programme changed in Designer: Evolve started a new run from the default recipe');
+    // Only when entering Evolve, or when the programme version changes while in it.
+  }, [evolving, innovatorProgramme]);
+  useEvolveKeys(innovatorProgramme, evolving && !staleConfirm);
+  const evolveVersion = evolving && run ? versionAt(innovatorProgramme, run, ui.evolveSelected ?? 4) ?? versionAt(innovatorProgramme, run, 4) : null;
+
   // ---- Designer: variants and the Frame view's outcome ----
   const variants: Variant[] = useMemo(() => randomRecipes(programme, 12, ui.variantSeed).map((r) => ({ recipe: r, outcome: render(programme, r) })), [programme, ui.variantSeed]);
   const frameRecipe = ui.frameVariant !== null ? variants[ui.frameVariant].recipe : defaultRecipe(programme);
   const frameOutcome = ui.frameVariant !== null ? variants[ui.frameVariant].outcome : render(programme, frameRecipe);
 
   // ---- Autosave (debounced, and flushed when the page is hidden or closed) ----
-  const latest = useRef({ programme, recipe, role: effectiveRole });
-  latest.current = { programme, recipe, role: effectiveRole };
+  // Evolve isn't part of the programme save format: it's saved as Designer, and the Evolve store remembers it was open.
+  const savedRole = effectiveRole === 'evolve' ? 'designer' : effectiveRole;
+  const latest = useRef({ programme, recipe, role: savedRole });
+  latest.current = { programme, recipe, role: savedRole };
   useEffect(() => {
     const t = setTimeout(() => {
       save(latest.current);
       useUI.getState().set({ savedAt: Date.now() });
     }, 250);
     return () => clearTimeout(t);
-  }, [programme, recipe, effectiveRole]);
+  }, [programme, recipe, savedRole]);
   useEffect(() => {
     const flush = () => save(latest.current);
     window.addEventListener('pagehide', flush);
@@ -134,7 +162,7 @@ export default function App() {
     loadProgramme(p, `Loaded “${p.name}”`);
   };
   const onReset = () => {
-    const p = programmeFor(source) ?? carro64();
+    const p = programmeFor(source) ?? carro();
     loadProgramme(p, `Reset to “${p.name}”`);
   };
   const openEntry = (e: LibraryEntry) => {
@@ -155,14 +183,14 @@ export default function App() {
   };
 
   // ---- Keyboard shortcuts (ignored while typing) ----
-  const keyState = useRef({ recipe, setRawRecipe, store, designer });
-  keyState.current = { recipe, setRawRecipe, store, designer };
+  const keyState = useRef({ recipe, setRawRecipe, store, designer, evolving });
+  keyState.current = { recipe, setRawRecipe, store, designer, evolving };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       if (t.closest?.('input, textarea, select, [contenteditable]')) return;
       const s = useUI.getState();
-      const { recipe, setRawRecipe, store, designer } = keyState.current;
+      const { recipe, setRawRecipe, store, designer, evolving } = keyState.current;
       const mod = e.metaKey || e.ctrlKey;
       const k = e.key.toLowerCase();
       if (e.key === '?') return s.set({ shortcutsOpen: !s.shortcutsOpen });
@@ -171,6 +199,11 @@ export default function App() {
         return;
       }
       if (s.drawing) return; // the path drawing handles its own keys
+      if (evolving) {
+        // Evolve handles its own keys (useEvolveKeys); only the shared overlays here.
+        if (!mod && !e.altKey && k === 'n') s.toggleOverlay('numbers');
+        return;
+      }
       if (k === 'z' || (mod && k === 'y')) {
         if (!designer) return;
         e.preventDefault();
@@ -197,7 +230,10 @@ export default function App() {
 
   const exportTarget = designer
     ? { programme, outcome: frameOutcome, palette, recipe: frameRecipe }
-    : { programme: innovatorProgramme, outcome: innovatorOutcome, palette: innovatorPalette, recipe };
+    : evolveVersion
+      ? { programme: innovatorProgramme, outcome: evolveVersion.outcome, palette: innovatorPalette, recipe: evolveVersion.recipe }
+      : { programme: innovatorProgramme, outcome: innovatorOutcome, palette: innovatorPalette, recipe };
+  const ev = useEvolve.getState();
 
   return (
     <div className="flex h-full flex-col">
@@ -205,10 +241,11 @@ export default function App() {
         name={designer ? programme.name : `${innovatorProgramme.name}${published ? ` v${published.version}` : ''}`}
         onName={(name) => update((p) => ({ ...p, name }), 'name')}
         innovatorBlocked={innovatorBlocked}
-        canUndo={store.canUndo}
-        canRedo={store.canRedo}
-        onUndo={store.undo}
-        onRedo={store.redo}
+        evolveBlocked={evolveBlocked}
+        canUndo={evolving ? !!run && runCanUndo(run) : designer && store.canUndo}
+        canRedo={evolving ? !!run && runCanRedo(run) : designer && store.canRedo}
+        onUndo={evolving ? ev.undo : store.undo}
+        onRedo={evolving ? ev.redo : store.redo}
         onReset={onReset}
         onSource={onSource}
         publishVersion={nextVersion(entries, programme.id)}
@@ -233,20 +270,51 @@ export default function App() {
               {ui.designerLeft === 'conditions' ? <ConditionsList programme={programme} issues={issues} /> : <LibraryList current={programme} onOpen={openEntry} />}
             </div>
           </aside>
+        ) : evolving ? (
+          <EvolveLeft programme={innovatorProgramme} palette={innovatorPalette} innovatorRecipe={recipe} />
         ) : (
           <RecipeBuilder programme={innovatorProgramme} palette={innovatorPalette} recipe={recipe} setRecipe={setRawRecipe} history={history} />
         )}
         <main className="flex min-w-0 flex-1 flex-col">
           {designer ? (
             <DesignerCanvas programme={programme} palette={palette} update={update} variants={variants} frameRecipe={frameRecipe} frameOutcome={frameOutcome} />
+          ) : evolving ? (
+            <EvolveCanvas programme={innovatorProgramme} palette={innovatorPalette} />
           ) : (
             <InnovatorCanvas programme={innovatorProgramme} palette={innovatorPalette} recipe={recipe} outcome={innovatorOutcome} />
           )}
-          {designer ? <DesignerStatusBar programme={programme} issues={issues} /> : <InnovatorStatusBar programme={innovatorProgramme} recipe={recipe} setRecipe={setRawRecipe} />}
+          {designer ? (
+            <DesignerStatusBar programme={programme} issues={issues} />
+          ) : evolving ? (
+            <EvolveStatusBar programme={innovatorProgramme} />
+          ) : (
+            <InnovatorStatusBar programme={innovatorProgramme} recipe={recipe} setRecipe={setRawRecipe} />
+          )}
         </main>
-        {designer ? <Inspector programme={programme} update={update} palette={palette} issues={issues} /> : <ProgrammeCard programme={innovatorProgramme} palette={innovatorPalette} />}
+        {designer ? (
+          <Inspector programme={programme} update={update} palette={palette} issues={issues} />
+        ) : evolving ? (
+          <EvolveInspector programme={innovatorProgramme} palette={innovatorPalette} />
+        ) : (
+          <ProgrammeCard programme={innovatorProgramme} palette={innovatorPalette} />
+        )}
       </div>
       <ShortcutSheet />
+      {staleConfirm && run && (
+        <ConfirmDialog
+          title="Start a new run?"
+          detail={`The programme changed in Designer. This run (${run.generations.length} generations) was made with the earlier version, so Evolve needs a new run from the default recipe.`}
+          confirm="New run"
+          onCancel={() => {
+            setStaleConfirm(false);
+            useUI.getState().setRole('designer');
+          }}
+          onConfirm={() => {
+            setStaleConfirm(false);
+            if (useEvolve.getState().sync(innovatorProgramme, recipe)) notify('Evolve started a new run from the default recipe');
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -26,7 +26,7 @@ export function ProgrammeCard({ programme, palette }: { programme: Programme; pa
   );
 }
 
-function ProgrammeTab({ programme, palette }: { programme: Programme; palette: Palette }) {
+export function ProgrammeTab({ programme, palette }: { programme: Programme; palette: Palette }) {
   const n = programme.field.size;
   const mv = programme.moves;
   const state = (c: Parameters<typeof isChoice>[0]): BadgeState => (isChoice(c) ? 'set' : 'locked');

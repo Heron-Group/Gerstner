@@ -5,6 +5,9 @@ import { copyText } from './persist';
 import { cx } from './primitives';
 import { formatBig, tightness } from './space';
 import { useUI, type MoveSection } from './uiStore';
+import { useEvolve } from './evolveStore';
+import { current as currentGeneration } from '../engine/evolve';
+import { versionAt } from './evolve/shared';
 
 const NOTICE_MS = 4000;
 
@@ -23,14 +26,14 @@ function SavedSlot() {
   const fresh = notice && Date.now() - notice.at < NOTICE_MS;
   const time = savedAt ? new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : null;
   return (
-    <span className={cx('ml-auto truncate', fresh ? 'text-text' : 'text-faint')} role="status">
+    <span className={cx('ml-auto min-w-0 truncate', fresh ? 'text-text' : 'text-faint')} role="status" title={fresh ? notice.text : undefined}>
       {fresh ? notice.text : time ? `Saved locally · ${time}` : 'Not saved yet'}
     </span>
   );
 }
 
 function Bar({ children }: { children: ReactNode }) {
-  return <div className="relative flex h-9 shrink-0 items-center gap-4 border-t border-border bg-panel px-3 text-ui-sm text-muted">{children}</div>;
+  return <div className="relative flex h-9 shrink-0 items-center gap-4 border-t border-border bg-panel px-3 text-ui-sm whitespace-nowrap text-muted">{children}</div>;
 }
 
 /** Which condition (and Moves section) an issue belongs to. */
@@ -183,6 +186,41 @@ export function InnovatorStatusBar({ programme, recipe, setRecipe }: { programme
           Recipes available <b className="font-medium text-text">{formatBig(spaceSize(programme).recipesAvailable)}</b>
         </span>
       )}
+      <SavedSlot />
+    </Bar>
+  );
+}
+
+/** Evolve status bar: generation, decisions, step, distinct children, the selected version's code. */
+export function EvolveStatusBar({ programme }: { programme: Programme }) {
+  const run = useEvolve((s) => s.run);
+  const selected = useUI((s) => s.evolveSelected);
+  const notify = useUI((s) => s.notify);
+  if (!run) return <Bar>{null}<SavedSlot /></Bar>;
+  const gen = currentGeneration(run);
+  const v = versionAt(programme, run, selected ?? 4) ?? versionAt(programme, run, 4)!;
+  return (
+    <Bar>
+      <span>
+        Generation <b className="font-medium text-text tabular-nums">{gen.n}</b> · Decisions <b className="font-medium text-text tabular-nums">{run.decisions.length}</b> · Step{' '}
+        <b className="font-medium text-text">±{run.step}</b>
+      </span>
+      <span className={cx(gen.children.length < 8 && 'text-text')}>
+        {gen.children.length} of 8 distinct
+      </span>
+      <span className="flex min-w-0 items-center gap-1.5">
+        {v.childNo ? `Child ${v.childNo}` : 'Parent'}
+        <code className="max-w-32 truncate font-mono text-text" title={v.code}>
+          {v.code}
+        </code>
+        <button
+          onClick={async () => notify((await copyText(v.code)) ? 'Recipe code copied' : `Couldn’t reach the clipboard: ${v.code}`)}
+          className="flex h-6 items-center gap-1 rounded px-1.5 hover:bg-hover hover:text-text"
+          title="Copy the recipe code"
+        >
+          <CopyIcon /> Copy
+        </button>
+      </span>
       <SavedSlot />
     </Bar>
   );
